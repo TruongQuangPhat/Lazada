@@ -10,6 +10,7 @@ import random
 import sys
 import select
 from selenium.webdriver.common.action_chains import ActionChains
+from until import scroll_page, human_pause, wait_for_manual_captcha
 import pandas as pd
 import csv
 import os
@@ -69,48 +70,13 @@ else:
 wait = WebDriverWait(driver, 15)
 
 # Hàm scroll để tránh bị chặn
-def scroll_page(driver):
-    """Scroll in steps with small random delays to mimic a human."""
-    for pixels in [400, 800, 1200, 1600]:
-        try:
-            driver.execute_script(f"window.scrollTo(0, {pixels});")
-        except Exception:
-            # ignore transient JS errors
-            pass
-        time.sleep(random.uniform(SCROLL_SLEEP_MIN, SCROLL_SLEEP_MAX))
+# scroll_page is provided by src/until.py
 
 
-def human_pause(min_s=MIN_DELAY, max_s=MAX_DELAY):
-    """Sleep a randomized interval and do a tiny mouse move to appear human."""
-    s = random.uniform(min_s, max_s)
-    logger.info("Pausing %.1fs to mimic human delay...", s)
-    time.sleep(s)
-    try:
-        # small random mouse jitter
-        ActionChains(driver).move_by_offset(random.randint(-50, 50), random.randint(-50, 50)).perform()
-    except Exception:
-        # ignore if ActionChains not available or move fails
-        pass
+# human_pause is provided by src/until.py
 
 
-def wait_for_manual_captcha(timeout=60):
-    """Wait up to `timeout` seconds for user to manually solve CAPTCHA.
-    The user can press Enter to continue early. Uses select on stdin so it doesn't block indefinitely.
-    """
-    print(f"\n--- First run: waiting up to {timeout}s for manual CAPTCHA solve. Press Enter to continue early ---\n")
-    start = time.time()
-    while True:
-        remaining = max(0, timeout - (time.time() - start))
-        if remaining <= 0:
-            print("Timeout reached, continuing...")
-            return False
-        # wait for stdin ready or timeout
-        r, _, _ = select.select([sys.stdin], [], [], remaining)
-        if r:
-            _ = sys.stdin.readline()
-            print("User signaled to continue.")
-            return True
-        # loop will exit when timeout reached
+# wait_for_manual_captcha is provided by src/until.py
 
 
 # Flag to mark the very first navigation iteration
