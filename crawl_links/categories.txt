@@ -1,0 +1,27 @@
+1. Mobiles https://www.lazada.vn/catalog/?spm=a2o4n.homepage.search.d_go&q=Mobiles
+2. Laptops https://www.lazada.vn/catalog/?q=Laptops	
+3. Tablets https://www.lazada.vn/catalog/?q=M%C3%A1y%20t%C3%ADnh%20b%E1%BA%A3ng
+4. Kitchens https://www.lazada.vn/catalog/?q=Kitchens%20&src=all_channel
+5. Sport https://www.lazada.vn/catalog/?q=Sport&src=all_channel
+6. Pet Supplies https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.search.d_go.1e272406KSGj6N&q=Pet%20Supplies&src=all_channel
+7. Electronics https://www.lazada.vn/catalog/?q=Electronics&src=all_channel
+8. Funiture https://www.lazada.vn/catalog/?q=Furniture&src=all_channel
+9. Watches https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.search.d_go.6ad675ce63Fg9w&q=Watches&src=all_channel
+10. Jewelry https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.search.d_go.24853206AmVELq&q=Trang%20s%E1%BB%A9c&src=all_channel
+11. Motorcycles https://www.lazada.vn/catalog/?q=Motorcycles&src=all_channel
+12. Toys https://www.lazada.vn/catalog/?page=1&q=Toys&service=all_channel&src=all_channel
+13. Medicines https://www.lazada.vn/catalog/?q=Medicine&src=all_channel
+14. Food https://www.lazada.vn/catalog/?q=Food&src=all_channel
+15. Men_Clothing https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_9.1.2e16352czpeYcy&q=Men%27s%20Clothing&from=hp_categories&src=all_channel
+16. Women_Clothing https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_8.1.2e16352c3cz647&q=Women%27s%20Clothing&from=hp_categories&src=all_channel
+17. Skincare https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_4.1.23d158772E0APT&q=Skincare&from=hp_categories&src=all_channel
+18. Books https://www.lazada.vn/catalog/?q=Books&src=all_channel
+19. Travel https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_11.5.79347812WZfYUG&q=Travel&from=hp_categories&src=all_channel
+20. Fruits https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.search.d_go.309528c04vtg8i&q=Fruits&src=all_channel
+21. Laundry_Cleaning https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_7.12.d61a21bfm1ugOV&q=Laundry%20%26%20Cleaning&from=hp_categories&src=all_channel
+22. Baby_Care https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_5.7.4bdb4c0b2YlbXH&q=Baby%20Personal%20Care&from=hp_categories&src=all_channel
+23. Medical_Supplies https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_4.12.5828a281qqZAJB&q=Medical%20Supplies&from=hp_categories&src=all_channel
+24. Console_Gaming https://www.lazada.vn/catalog/?q=Console_Gaming&src=all_channel
+25. Drinks https://www.lazada.vn/catalog/?q=Drinks&src=all_channel
+26. Audio https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_1.5.2c7d3740idBRr2&q=Audio&from=hp_categories&src=all_channel
+27. Fragrances https://www.lazada.vn/catalog/?spm=a2o4n.searchlist.cate_4.8.6cb83bc17xj0rq&q=Fragrances&from=hp_categories&src=all_channel
