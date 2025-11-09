@@ -20,7 +20,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
-from until import setup_driver, _deep_get, wait_for_captcha_solved, _is_captcha_present
+from utils import setup_driver, _deep_get, wait_for_captcha_solved, _is_captcha_present, human_pause, handle_captcha_with_backoff, save_cookies, load_cookies
 
 # Configure basic logging: only INFO and above will be printed
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
@@ -42,7 +42,11 @@ def parse_product_data(driver, url):
     product_id = None
     category_name = None
 
+    # human-like pause before navigating
+    human_pause(driver, min_s=1.0, max_s=3.0, do_mouse=True)
     driver.get(url)
+    # small pause to let JS render
+    human_pause(driver, min_s=1.0, max_s=3.0, do_mouse=False)
 
     # Wait for CAPTCHA solved if present. We consider product title / brand link as
     # signals that the real content has loaded after verification.
@@ -50,6 +54,21 @@ def parse_product_data(driver, url):
         driver, timeout=300, check_interval=3,
         expected_selectors=[".pdp-mod-product-badge-title-v2", "a.pdp-product-brand-v2__brand-link"]
     )
+    if not solved:
+        # try exponential backoff up to N attempts (human may solve it)
+        max_attempts = 3
+        for attempt in range(max_attempts):
+            ok = handle_captcha_with_backoff(driver, base_delay=60, max_delay=300, attempts=attempt, save_dir="Data")
+            if ok:
+                # re-check for content selectors quickly
+                try:
+                    solved = wait_for_captcha_solved(driver, timeout=300, check_interval=2, expected_selectors=[".pdp-mod-product-badge-title-v2"])
+                except Exception:
+                    solved = False
+                if solved:
+                    break
+        if not solved:
+            raise TimeoutException("CAPTCHA not solved within timeout. Aborting this URL.")
     if not solved:
         raise TimeoutException("CAPTCHA not solved within timeout. Aborting this URL.")
 
@@ -211,7 +230,7 @@ def parse_product_data(driver, url):
 
 def main():
     # Read product links file located in Data/ and save results into Data/products_data.csv
-    links_path = os.path.join("Data", "product_links_test.json")
+    links_path = os.path.join("Data", "product_links.json")
     output_csv_file = os.path.join("Data", "products_data.csv")
 
     # Load links JSON. Expected format: [{"category": "Name", "links": [url1, url2, ...]}, ...]

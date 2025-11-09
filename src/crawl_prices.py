@@ -19,19 +19,20 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
 # Import shared helpers
-from until import (
+from utils import (
     setup_driver,
     wait_for_captcha_solved,
     extract_price_from_dom,
     extract_product_id,
+    human_pause,
+    handle_captcha_with_backoff,
+    _is_captcha_present,
 )
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-
 # Most helpers (driver, deep-get, captcha wait, price parsing) are provided by src/until.py
-
 
 def main():
     links_path = os.path.join("Data", "product_links_test.json")
@@ -39,35 +40,63 @@ def main():
         logger.error("Missing %s", links_path)
         return
 
-    with open(links_path, 'r', encoding='utf-8') as fh:
-        payload = json.load(fh)
+    try:
+        with open(links_path, "r", encoding="utf-8") as fh:
+            payload = json.load(fh)
+    except FileNotFoundError:
+        logger.error("Links file not found: %s", links_path)
+        return
+    except Exception:
+        logger.exception("Failed to read links file: %s", links_path)
+        return
 
     # flatten and dedupe URLs
-    urls = []
-    seen = set()
+    jobs = []
     for entry in payload:
-        for u in entry.get('links', []):
-            if u and u not in seen:
-                seen.add(u)
-                urls.append(u)
+        cat = entry.get("category")
+        for link in entry.get("links", []):
+            jobs.append({"url": link, "category": cat})
 
-    if not urls:
-        logger.info("No product links found in %s", links_path)
+    if not jobs:
+        logger.error("No links found in %s", links_path)
         return
+
+    logger.info("Found %d product links to crawl.", len(jobs))
 
     driver = setup_driver()
     rows = []
 
-    iterator = urls if not TQDM else tqdm(urls, desc='Crawl prices', unit='prod')
-    for url in iterator:
+    iterator = jobs if not TQDM else tqdm(jobs, desc='Crawl prices', unit='prod')
+    for job in iterator:
         try:
+            # each job is a dict {'url': ..., 'category': ...}
+            url = job.get('url') if isinstance(job, dict) else job
+            # human-like pause before navigating
+            human_pause(driver, min_s=1.0, max_s=3.0, do_mouse=True)
             driver.get(url)
-            solved = wait_for_captcha_solved(driver, timeout=120, check_interval=2, expected_selectors=[".pdp-mod-product-badge-title-v2"])
-            if not solved:
-                # skip this URL if captcha timed out
-                continue
+            # short pause for rendering
+            human_pause(driver, min_s=1.0, max_s=3.0, do_mouse=False)
 
-            # Parse price only from HTML structure (DOM selectors), do not use JS module data
+            solved = wait_for_captcha_solved(driver, timeout=300, check_interval=2, expected_selectors=[".pdp-mod-product-badge-title-v2"])
+            if not solved:
+                # try exponential backoff attempts; if still not cleared, skip URL
+                max_attempts = 3
+                cleared = False
+                for attempt in range(max_attempts):
+                    cleared = handle_captcha_with_backoff(driver, base_delay=60, max_delay=300, attempts=attempt, save_dir="Data")
+                    if cleared:
+                        # quick re-check
+                        try:
+                            cleared = wait_for_captcha_solved(driver, timeout=300, check_interval=2, expected_selectors=[".pdp-mod-product-badge-title-v2"])
+                        except Exception:
+                            cleared = False
+                    if cleared:
+                        break
+                if not cleared:
+                    logger.warning("Skipping %s due to unresolved CAPTCHA", url)
+                    continue
+
+            # Parse price only from HTML structure (DOM selectors)
             price, list_price = extract_price_from_dom(driver)
 
             # If list_price still missing, set it equal to price so discount can be computed.

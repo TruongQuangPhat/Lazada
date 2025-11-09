@@ -13,6 +13,7 @@ from webdriver_manager.chrome import ChromeDriverManager
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.common.action_chains import ActionChains
 
 logger = logging.getLogger(__name__)
 
@@ -82,32 +83,56 @@ def _is_captcha_present(driver):
 
 
 def wait_for_captcha_solved(driver, timeout=300, check_interval=3, expected_selectors=None):
-    """Wait (silently) until CAPTCHA is solved or expected selectors appear.
+    """Wait until CAPTCHA is cleared or expected selectors appear.
+
+    Behavior changes:
+      - If ``timeout`` is None the function will wait indefinitely until the
+        page shows one of the ``expected_selectors`` or the CAPTCHA is no
+        longer detected (manual solve by operator).
+      - If ``timeout`` is a number, the function keeps the previous behavior
+        and returns False after the timeout elapses.
 
     Returns True when recovered, False on timeout.
     """
     start = time.time()
-    if not _is_captcha_present(driver):
-        return True
+    # If we don't detect a captcha at all, return immediately
+    try:
+        if not _is_captcha_present(driver):
+            return True
+    except Exception:
+        # If detection fails, be conservative and continue waiting
+        pass
+
+    # Use DEBUG here so ordinary runs at INFO level don't show a repetitive captcha prompt.
+    logger.debug("CAPTCHA/challenge detected - waiting for manual solve (timeout=%s)",
+                 "infinite" if timeout is None else f"{timeout}s")
 
     while True:
-        if time.time() - start > timeout:
+        # Enforce timeout only when it's a number; None == wait forever
+        if timeout is not None and (time.time() - start) > float(timeout):
+            logger.warning("Timed out waiting for CAPTCHA to be solved after %.0f seconds", time.time() - start)
             return False
 
+        # If the page shows any expected selector, assume captcha cleared
         if expected_selectors:
             for sel in expected_selectors:
                 try:
                     WebDriverWait(driver, 2).until(EC.presence_of_element_located((By.CSS_SELECTOR, sel)))
                     time.sleep(0.5 + random.random())
+                    logger.debug("Detected expected selector '%s' - assuming CAPTCHA cleared", sel)
                     return True
                 except Exception:
+                    # not present yet, continue polling
                     pass
 
+        # If captcha heuristic no longer detects a challenge, assume solved
         try:
             if not _is_captcha_present(driver):
                 time.sleep(0.5 + random.random())
+                logger.debug("CAPTCHA no longer detected - continuing")
                 return True
         except Exception:
+            # transient error checking captcha presence; ignore and retry
             pass
 
         time.sleep(check_interval)
@@ -189,9 +214,123 @@ def scroll_page(driver, pixels=None, sleep_min=0.8, sleep_max=2.0):
         time.sleep(random.uniform(sleep_min, sleep_max))
 
 
-def human_pause(min_s=1.0, max_s=3.0):
-    """Sleep a randomized interval to appear human-like."""
-    time.sleep(random.uniform(min_s, max_s))
+def human_pause(driver=None, min_s=1.0, max_s=3.0, do_mouse=True, click=False):
+    """Sleep a randomized interval and optionally perform light mouse movements.
+
+    - driver: Selenium webdriver instance (optional). If provided and do_mouse True,
+      the function will attempt small ActionChains movements to mimic human jitter.
+    - min_s, max_s: sleep interval in seconds (random uniform)
+    - do_mouse: enable/disable ActionChains-based movements
+    - click: if True, perform a very small harmless click at the end (disabled by default)
+    """
+    s = random.uniform(min_s, max_s)
+    time.sleep(s)
+
+    if not driver or not do_mouse:
+        return
+
+    try:
+        ac = ActionChains(driver)
+        # small sequence of jitter moves
+        moves = random.randint(1, 3)
+        for _ in range(moves):
+            dx = random.randint(-60, 60)
+            dy = random.randint(-40, 40)
+            # perform a small relative move and pause briefly
+            try:
+                ac.move_by_offset(dx, dy).pause(0.05 + random.random() * 0.15)
+            except Exception:
+                # some drivers require starting from an element; try moving to body then offset
+                try:
+                    body = driver.find_element(By.TAG_NAME, 'body')
+                    ac.move_to_element(body).move_by_offset(dx, dy).pause(0.05 + random.random() * 0.15)
+                except Exception:
+                    # if still failing, skip this move
+                    pass
+        if click:
+            try:
+                # perform a tiny harmless click near current position
+                ac.click().pause(0.05)
+            except Exception:
+                pass
+        ac.perform()
+    except Exception:
+        # ignore ActionChains failures (non-fatal)
+        pass
+
+
+def handle_captcha_with_backoff(driver, base_delay=30, max_delay=600, attempts=0, save_dir="Data"):
+    """Handle CAPTCHA by saving evidence and waiting with exponential backoff.
+
+    - base_delay: initial wait in seconds (int)
+    - max_delay: maximum wait in seconds
+    - attempts: number of previous attempts (0 for first)
+    - save_dir: directory to save screenshot and HTML for debugging
+
+    Returns True if CAPTCHA seems cleared after waiting, False otherwise.
+    """
+    try:
+        os.makedirs(save_dir, exist_ok=True)
+    except Exception:
+        pass
+
+    ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    screenshot_path = os.path.join(save_dir, f"captcha_screenshot_{ts}.png")
+    html_path = os.path.join(save_dir, f"captcha_page_{ts}.html")
+    try:
+        driver.save_screenshot(screenshot_path)
+    except Exception:
+        logger.debug("Failed to save captcha screenshot")
+    try:
+        with open(html_path, "w", encoding="utf-8") as fh:
+            fh.write(driver.page_source or "")
+    except Exception:
+        logger.debug("Failed to save captcha page source")
+
+    delay = min(max_delay, int(base_delay * (2 ** attempts)))
+    logger.info("CAPTCHA detected — sleeping %ds (attempt %d). Evidence: %s, %s", delay, attempts + 1, screenshot_path, html_path)
+    time.sleep(delay)
+
+    # re-check presence
+    try:
+        present = _is_captcha_present(driver)
+        return not present
+    except Exception:
+        return False
+
+
+def save_cookies(driver, path):
+    """Save cookies to path (JSON)."""
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(driver.get_cookies(), fh)
+        return True
+    except Exception:
+        logger.exception("Failed to save cookies to %s", path)
+        return False
+
+
+def load_cookies(driver, path, domain_url=None):
+    """Load cookies from path. If domain_url provided, navigate there first.
+
+    Returns True on success.
+    """
+    try:
+        if domain_url:
+            driver.get(domain_url)
+        with open(path, "r", encoding="utf-8") as fh:
+            cookies = json.load(fh)
+        for c in cookies:
+            try:
+                # remove expiry where not allowed
+                c.pop('sameSite', None)
+                driver.add_cookie(c)
+            except Exception:
+                continue
+        return True
+    except Exception:
+        logger.exception("Failed to load cookies from %s", path)
+        return False
 
 
 def wait_for_manual_captcha(timeout=60):

@@ -10,7 +10,7 @@ import random
 import sys
 import select
 from selenium.webdriver.common.action_chains import ActionChains
-from until import scroll_page, human_pause, wait_for_manual_captcha
+from utils import scroll_page, human_pause, wait_for_manual_captcha, handle_captcha_with_backoff, _is_captcha_present
 import pandas as pd
 import csv
 import os
@@ -19,7 +19,6 @@ import re
 from urllib.parse import urlparse
 import logging
 
-# --- Thiết lập Chrome ---
 chrome_options = Options()
 chrome_options.add_argument("--start-maximized")
 chrome_options.add_argument("--no-sandbox")
@@ -27,7 +26,6 @@ chrome_options.add_argument("--disable-dev-shm-usage")
 
 # --- Polite crawling / anti-CAPTCHA settings ---
 USER_AGENTS = [
-    # A small sample; extend if needed
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.1 Safari/605.1.15",
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
@@ -66,32 +64,13 @@ else:
         raise SystemExit(1)
     categories = [single.strip()]
 
-# Chờ sản phẩm load (reused for each page)
 wait = WebDriverWait(driver, 15)
 
-# Hàm scroll để tránh bị chặn
-# scroll_page is provided by src/until.py
-
-
-# human_pause is provided by src/until.py
-
-
-# wait_for_manual_captcha is provided by src/until.py
-
-
-# Flag to mark the very first navigation iteration
-# We will wait for manual CAPTCHA only on page 1 of each category (i == 1)
-
-
-# CAPTCHA checks removed per user request
-
-# Nhập số trang muốn crawl
 n = int(input("III. Nhập số trang muốn crawl (VD: 2): "))
 
 all_results = []
 
 for raw in categories:
-    # Parse line like: '1. Mobiles https://...'
     raw = raw.strip()
     if not raw:
         continue
@@ -117,8 +96,27 @@ for raw in categories:
         # If this is page 1 for the current category, give operator up to 60s to solve CAPTCHA manually
        
         # human-like pause before navigating
-        human_pause()
+        human_pause(driver, min_s=MIN_DELAY, max_s=MAX_DELAY, do_mouse=True)
         driver.get(page_url)
+        # short pause for rendering
+        human_pause(driver, min_s=0.4, max_s=1.0, do_mouse=False)
+        # if captcha appears, attempt backoff (but keep manual wait on first page)
+        if _is_captcha_present(driver):
+            # attempt exponential backoff a few times before continuing
+            try:
+                for attempt in range(3):
+                    ok = handle_captcha_with_backoff(driver, base_delay=20, max_delay=300, attempts=attempt, save_dir=os.path.join(script_dir, 'Data'))
+                    if not ok:
+                        continue
+                    # re-check for product cards quickly
+                    try:
+                        if wait.until(EC.presence_of_all_elements_located((By.CSS_SELECTOR, ".Bm3ON"))):
+                            break
+                    except Exception:
+                        pass
+            except Exception:
+                # ignore and continue to next steps
+                pass
         if i == 1:
             try:
                 wait_for_manual_captcha(60)
