@@ -107,6 +107,8 @@ def wait_for_captcha_solved(driver, timeout=300, check_interval=3, expected_sele
     logger.debug("CAPTCHA/challenge detected - waiting for manual solve (timeout=%s)",
                  "infinite" if timeout is None else f"{timeout}s")
 
+    start = time.time()
+    loop_count = 0
     while True:
         # Enforce timeout only when it's a number; None == wait forever
         if timeout is not None and (time.time() - start) > float(timeout):
@@ -117,9 +119,12 @@ def wait_for_captcha_solved(driver, timeout=300, check_interval=3, expected_sele
         if expected_selectors:
             for sel in expected_selectors:
                 try:
-                    WebDriverWait(driver, 2).until(EC.presence_of_element_located((By.CSS_SELECTOR, sel)))
+                    # Use a slightly longer per-selector wait to avoid false negatives
+                    per_sel_wait = 5 if timeout is None else min(5, max(2, int(float(timeout) / 10)))
+                    WebDriverWait(driver, per_sel_wait).until(EC.presence_of_element_located((By.CSS_SELECTOR, sel)))
+                    elapsed = time.time() - start
                     time.sleep(0.5 + random.random())
-                    logger.debug("Detected expected selector '%s' - assuming CAPTCHA cleared", sel)
+                    logger.debug("Detected expected selector '%s' after %.1fs - assuming CAPTCHA cleared", sel, elapsed)
                     return True
                 except Exception:
                     # not present yet, continue polling
@@ -128,13 +133,15 @@ def wait_for_captcha_solved(driver, timeout=300, check_interval=3, expected_sele
         # If captcha heuristic no longer detects a challenge, assume solved
         try:
             if not _is_captcha_present(driver):
+                elapsed = time.time() - start
                 time.sleep(0.5 + random.random())
-                logger.debug("CAPTCHA no longer detected - continuing")
+                logger.debug("CAPTCHA no longer detected after %.1fs - continuing", elapsed)
                 return True
         except Exception:
             # transient error checking captcha presence; ignore and retry
             pass
-
+        loop_count += 1
+        logger.debug("Waiting for CAPTCHA: loop=%d elapsed=%.1fs", loop_count, time.time() - start)
         time.sleep(check_interval)
 
 
@@ -288,15 +295,25 @@ def handle_captcha_with_backoff(driver, base_delay=30, max_delay=600, attempts=0
         logger.debug("Failed to save captcha page source")
 
     delay = min(max_delay, int(base_delay * (2 ** attempts)))
-    logger.info("CAPTCHA detected — sleeping %ds (attempt %d). Evidence: %s, %s", delay, attempts + 1, screenshot_path, html_path)
-    time.sleep(delay)
+    logger.info("CAPTCHA detected — entering backoff window %ds (attempt %d). Evidence: %s, %s", delay, attempts + 1, screenshot_path, html_path)
 
-    # re-check presence
+    # Use the centralized wait_for_captcha_solved to poll for a manual solve during
+    # the backoff window. This gives more consistent behavior (same heuristics
+    # and logging) and avoids a single blind sleep followed by a one-time check.
     try:
-        present = _is_captcha_present(driver)
-        return not present
+        solved = wait_for_captcha_solved(driver, timeout=delay, check_interval=min(5, max(1, int(delay // 10))))
+        return solved
     except Exception:
-        return False
+        # As a conservative fallback, perform a blocking sleep and then one quick re-check.
+        try:
+            time.sleep(delay)
+        except Exception:
+            pass
+        try:
+            present = _is_captcha_present(driver)
+            return not present
+        except Exception:
+            return False
 
 
 def save_cookies(driver, path):

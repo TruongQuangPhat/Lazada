@@ -246,10 +246,44 @@ def main():
 
     # Flatten list of (url, category)
     jobs = []
-    for entry in payload:
-        cat = entry.get("category")
-        for link in entry.get("links", []):
-            jobs.append({"url": link, "category": cat})
+    # Support multiple input formats for links file (same logic as crawl_prices):
+    # - list of category objects: [{"category": "X", "links": [...]}, ...]
+    # - single category object: {"category": "X", "links": [...]}
+    # - list of raw URLs: ["https://...", ...]
+    # - mapping category->list: {"Mobiles": ["...", ...], ...}
+    if isinstance(payload, dict):
+        if 'links' in payload and isinstance(payload.get('links'), list):
+            cat = payload.get('category')
+            for link in payload.get('links', []):
+                jobs.append({'url': link, 'category': cat})
+        else:
+            for k, v in payload.items():
+                if isinstance(v, list):
+                    for link in v:
+                        jobs.append({'url': link, 'category': k})
+                elif isinstance(v, str):
+                    jobs.append({'url': v, 'category': k})
+    elif isinstance(payload, list):
+        if payload and isinstance(payload[0], dict):
+            for entry in payload:
+                if not isinstance(entry, dict):
+                    continue
+                cat = entry.get('category')
+                links = entry.get('links')
+                if isinstance(links, list):
+                    for link in links:
+                        jobs.append({'url': link, 'category': cat})
+                else:
+                    url = entry.get('url') or entry.get('link')
+                    if url:
+                        jobs.append({'url': url, 'category': cat})
+        else:
+            for link in payload:
+                if isinstance(link, str):
+                    jobs.append({'url': link, 'category': None})
+    else:
+        logger.error('Unsupported links file format: %s', type(payload))
+        return
 
     if not jobs:
         logger.error("No links found in %s", links_path)
