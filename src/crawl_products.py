@@ -12,15 +12,11 @@ except Exception:
     TQDM_AVAILABLE = False
 
 import pandas as pd
-from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.chrome.options import Options
-from webdriver_manager.chrome import ChromeDriverManager
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
-from utils import setup_driver, _deep_get, wait_for_captcha_solved, _is_captcha_present, human_pause, handle_captcha_with_backoff, save_cookies, load_cookies
+from utils import setup_driver, _deep_get, wait_for_captcha_solved, human_pause, handle_captcha_with_backoff
 
 # Configure basic logging: only INFO and above will be printed
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
@@ -69,8 +65,6 @@ def parse_product_data(driver, url):
                     break
         if not solved:
             raise TimeoutException("CAPTCHA not solved within timeout. Aborting this URL.")
-    if not solved:
-        raise TimeoutException("CAPTCHA not solved within timeout. Aborting this URL.")
 
     # After CAPTCHA solved (or no captcha), give the page a moment to load product content
     try:
@@ -230,7 +224,7 @@ def parse_product_data(driver, url):
 
 def main():
     # Read product links file located in Data/ and save results into Data/products_data.csv
-    links_path = os.path.join("Data", "product_links.json")
+    links_path = os.path.join("Data", "product_links_test.json")
     output_csv_file = os.path.join("Data", "products_data.csv")
 
     # Load links JSON. Expected format: [{"category": "Name", "links": [url1, url2, ...]}, ...]

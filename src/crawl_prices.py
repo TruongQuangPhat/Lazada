@@ -13,7 +13,6 @@ except Exception:
     TQDM = False
 
 import pandas as pd
-from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
@@ -26,7 +25,6 @@ from utils import (
     extract_product_id,
     human_pause,
     handle_captcha_with_backoff,
-    _is_captcha_present,
 )
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
@@ -35,7 +33,7 @@ logger = logging.getLogger(__name__)
 # Most helpers (driver, deep-get, captcha wait, price parsing) are provided by src/until.py
 
 def main():
-    links_path = os.path.join("Data", "product_links.json")
+    links_path = os.path.join("Data", "product_links_test.json")
     if not os.path.exists(links_path):
         logger.error("Missing %s", links_path)
         return
@@ -171,7 +169,7 @@ def main():
         return
 
     today = date.today().isoformat()
-    out_path = os.path.join("Data", f"product_price_Phat_Mobiles_{today}.csv")
+    out_path = os.path.join("Data", f"product_prices_{today}.csv")
     df = pd.DataFrame(rows)
     try:
         df.to_csv(out_path, index=False, encoding='utf-8-sig')
